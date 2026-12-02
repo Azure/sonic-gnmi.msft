@@ -1,0 +1,46 @@
+# Aperture V1 compiled-in allowlist for OAI (OpenAI).
+#
+# Format: one "TARGET /path" entry per line; see pkg/pathallowlist. Every
+# request path must lie within one of these subtrees or the whole request is
+# rejected. Targets are the gNMI prefix target (e.g. COUNTERS_DB) or, for
+# origin "sonic-db" requests, the first path element. The namespace/instance
+# element (e.g. "localhost", "asic0") is not part of the match.
+#
+# Anything not listed is denied, including CONFIG_DB, ASIC_DB,
+# FLEX_COUNTER_DB, LOGLEVEL_DB, all other APPL_DB tables, and the SHOW,
+# EVENTS and OPERATIONAL targets.
+#
+# Source: APERTURE SONiC Hardened gNMI Container Design v0.8, section 6
+# ("The OAI V1 allowlist") and the OAI SONiC network telemetry requirements.
+
+# COUNTERS_DB: interface and queue counters, ECN marks, periodic buffer
+# watermarks. COUNTERS/Ethernet* is the name-keyed virtual path (port
+# counters, Ethernet*/Queues, Ethernet*/Pfcwd); raw COUNTERS/oid:* keys are
+# not allowed. The name maps let a collector resolve oid-keyed watermarks.
+COUNTERS_DB /COUNTERS/Ethernet*
+COUNTERS_DB /PERIODIC_WATERMARKS
+COUNTERS_DB /COUNTERS_PORT_NAME_MAP
+COUNTERS_DB /COUNTERS_QUEUE_NAME_MAP
+
+# STATE_DB: port status, transceiver inventory and optics, temperature, fan,
+# PSU, BGP neighbors.
+STATE_DB /PORT_TABLE
+STATE_DB /TRANSCEIVER_INFO
+STATE_DB /TRANSCEIVER_DOM_SENSOR
+STATE_DB /TRANSCEIVER_STATUS
+STATE_DB /TEMPERATURE_INFO
+STATE_DB /FAN_INFO
+STATE_DB /PSU_INFO
+STATE_DB /NEIGH_STATE_TABLE
+
+# APPL_DB: only these two tables (LLDP neighbors; port flap count and last
+# up/down time).
+APPL_DB /LLDP_ENTRY_TABLE
+APPL_DB /PORT_TABLE
+
+# Host (read-only): CPU, memory, uptime, OS version. These are exact
+# non-DB paths served by sonic_data_client/non_db_client.go.
+OTHERS /platform/cpu
+OTHERS /proc/meminfo
+OTHERS /proc/uptime
+OTHERS /osversion/build

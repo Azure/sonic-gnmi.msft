@@ -27,6 +27,7 @@ var AllowedTables = map[string]bool{
 	"VLAN_SUB_INTERFACE": true,
 	"ACL_RULE":           true,
 	"BGP_PEER_RANGE":     true,
+	"LOOPBACK_INTERFACE": true,
 }
 
 // AllowedSKUPrefixes lists HwSku prefixes that can use bypass validation

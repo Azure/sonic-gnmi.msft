@@ -22,6 +22,7 @@ import (
 	gnsi_pathz_pb "github.com/openconfig/gnsi/pathz"
 	"github.com/sonic-net/sonic-gnmi/common_utils"
 	"github.com/sonic-net/sonic-gnmi/pkg/bypass"
+	"github.com/sonic-net/sonic-gnmi/pkg/pathallowlist"
 	"github.com/sonic-net/sonic-gnmi/pkg/pathblacklist"
 	operationalhandler "github.com/sonic-net/sonic-gnmi/pkg/server/operational-handler"
 	spb "github.com/sonic-net/sonic-gnmi/proto"
@@ -269,6 +270,10 @@ type Config struct {
 	// PathsBlacklist rejects Get/Set/Subscribe requests referencing
 	// blacklisted paths. Nil disables enforcement.
 	PathsBlacklist *pathblacklist.Policy
+	// ApertureMode serves only gNMI Get/Subscribe/Capabilities over TCP and
+	// rejects any path not covered by ApertureAllowlist. See aperture.go.
+	ApertureMode      bool
+	ApertureAllowlist *pathallowlist.Policy
 }
 
 // DBusOSBackend is a concrete implementation of OSBackend
@@ -362,6 +367,9 @@ func registerSharedServices(s *grpc.Server, srv *Server, fileSrv *FileServer,
 	osSrv *OSServer, containerzSrv *ContainerzServer,
 	healthzSrv *HealthzServer, orasSrv *OrasServer, certzSrv *GNSICertzServer, authzSrv *GNSIAuthzServer, pathzSrv *GNSIPathzServer, credentialzSrv *GNSICredentialzServer) {
 	gnmipb.RegisterGNMIServer(s, srv)
+	if srv.config.ApertureMode {
+		return
+	}
 	factory_reset.RegisterFactoryResetServer(s, srv)
 	gnsi_certz_pb.RegisterCertzServer(s, certzSrv)
 	gnsi_authz_pb.RegisterAuthzServer(s, authzSrv)
@@ -580,6 +588,13 @@ func NewServer(config *Config, tlsOpts []grpc.ServerOption, commonOpts []grpc.Se
 	}
 	common_utils.InitCounters()
 
+	if config.ApertureMode {
+		var err error
+		if commonOpts, err = apertureServerOptions(config, tlsOpts, commonOpts); err != nil {
+			return nil, err
+		}
+	}
+
 	// Set authorization policy.
 	var authzWatcher *authz.FileWatcherInterceptor
 	if config.AuthzPolicy {
@@ -595,7 +610,9 @@ func NewServer(config *Config, tlsOpts []grpc.ServerOption, commonOpts []grpc.Se
 	}
 
 	s := grpc.NewServer(commonOpts...)
-	reflection.Register(s)
+	if !config.ApertureMode {
+		reflection.Register(s)
+	}
 
 	srv := &Server{
 		config:            config,
@@ -647,7 +664,9 @@ func NewServer(config *Config, tlsOpts []grpc.ServerOption, commonOpts []grpc.Se
 	if tcpEnabled {
 		tcpOpts := append(tlsOpts, commonOpts...)
 		srv.s = grpc.NewServer(tcpOpts...)
-		reflection.Register(srv.s)
+		if !config.ApertureMode {
+			reflection.Register(srv.s)
+		}
 
 		// Create VRF-aware listener if GNMI VRF is specified
 		if config.GnmiVrf != "" && config.GnmiVrf != "default" {
@@ -670,7 +689,9 @@ func NewServer(config *Config, tlsOpts []grpc.ServerOption, commonOpts []grpc.Se
 	if config.UnixSocket != "" {
 		// UDS server uses only commonOpts (no TLS)
 		srv.udsServer = grpc.NewServer(commonOpts...)
-		reflection.Register(srv.udsServer)
+		if !config.ApertureMode {
+			reflection.Register(srv.udsServer)
+		}
 
 		// Create socket directory if it doesn't exist (0750 to prevent unauthorized access
 		// during the window between socket creation and permission setting)
@@ -1243,6 +1264,9 @@ func SaveOnSetEnabled() error {
 func saveOnSetDisabled() error { return nil }
 
 func (s *Server) Set(ctx context.Context, req *gnmipb.SetRequest) (*gnmipb.SetResponse, error) {
+	if s.config.ApertureMode {
+		return nil, status.Error(codes.Unimplemented, "Set is not supported")
+	}
 	e := s.ReqFromMaster(req, &s.masterEID)
 	if e != nil {
 		return nil, e

@@ -385,6 +385,11 @@ func setupFlags(fs *flag.FlagSet) (*TelemetryConfig, *gnmi.Config, error) {
 	cfg.AuthzPolicy = *telemetryCfg.AuthPolicyEnabled && !*telemetryCfg.Insecure
 	cfg.AuthzPolicyFile = string(*telemetryCfg.AuthzPolicyFile)
 	cfg.EnableStreamMultiplexing = *telemetryCfg.EnableStreamMultiplexing
+	if apertureBuild {
+		if err := applyApertureMode(cfg); err != nil {
+			return nil, nil, err
+		}
+	}
 	return telemetryCfg, cfg, nil
 }
 
@@ -612,15 +617,18 @@ func startGNMIServer(telemetryCfg *TelemetryConfig, cfg *gnmi.Config, serverCont
 			grpc.MaxSendMsgSize(*telemetryCfg.MaxSendMsgSize),
 		)
 
-		// Setup interceptor chain (includes DPU proxy with Redis-based routing)
+		// Setup interceptor chain (includes DPU proxy with Redis-based routing).
+		// Aperture mode installs its own outermost gate and does not proxy.
 		var err error
-		currentServerChain, err = interceptors.NewServerChain()
-		if err != nil {
-			log.Errorf("Failed to create interceptor chain: %v", err)
-			return
-		}
+		if !cfg.ApertureMode {
+			currentServerChain, err = interceptors.NewServerChain()
+			if err != nil {
+				log.Errorf("Failed to create interceptor chain: %v", err)
+				return
+			}
 
-		commonOpts = append(commonOpts, currentServerChain.GetServerOptions()...)
+			commonOpts = append(commonOpts, currentServerChain.GetServerOptions()...)
+		}
 
 		s, err := gnmi.NewServer(cfg, tlsOpts, commonOpts)
 		if err != nil {

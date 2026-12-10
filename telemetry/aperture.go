@@ -8,12 +8,12 @@ import (
 )
 
 // applyApertureMode configures cfg as the read-only Aperture gNMI relay:
-// TCP only, no writes, and the compiled-in OAI path allowlist.
+// TCP only, no writes, and the compiled-in third-party path allowlist.
 func applyApertureMode(cfg *gnmi.Config) error {
 	if cfg.Port <= 0 {
 		return errors.New("aperture mode requires --port > 0")
 	}
-	allowlist, err := gnmi.ApertureOAIAllowlist()
+	allowlist, err := gnmi.ApertureThirdPartyAllowlist()
 	if err != nil {
 		return err
 	}

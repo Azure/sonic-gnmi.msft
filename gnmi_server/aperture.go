@@ -30,8 +30,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-//go:embed aperture_oai_allowlist.txt
-var apertureOAIAllowlist []byte
+//go:embed aperture_third_party_allowlist.txt
+var apertureThirdPartyAllowlist []byte
 
 const (
 	apertureMethodCapabilities = "/gnmi.gNMI/Capabilities"
@@ -60,9 +60,10 @@ const (
 
 var errApertureDenied = status.Error(codes.PermissionDenied, "request path is not allowed by policy")
 
-// ApertureOAIAllowlist returns the compiled-in OAI V1 path allowlist.
-func ApertureOAIAllowlist() (*pathallowlist.Policy, error) {
-	policy, err := pathallowlist.Parse(bytes.NewReader(apertureOAIAllowlist))
+// ApertureThirdPartyAllowlist returns the compiled-in V1 path allowlist for
+// third-party telemetry collectors.
+func ApertureThirdPartyAllowlist() (*pathallowlist.Policy, error) {
+	policy, err := pathallowlist.Parse(bytes.NewReader(apertureThirdPartyAllowlist))
 	if err != nil {
 		return nil, fmt.Errorf("invalid embedded aperture allowlist: %v", err)
 	}

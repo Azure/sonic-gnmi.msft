@@ -57,17 +57,17 @@ func apOC(name string, elems ...string) *gnmipb.Path {
 
 func apGate(t *testing.T) *apertureGate {
 	t.Helper()
-	policy, err := ApertureOAIAllowlist()
+	policy, err := ApertureThirdPartyAllowlist()
 	if err != nil {
-		t.Fatalf("ApertureOAIAllowlist() error = %v", err)
+		t.Fatalf("ApertureThirdPartyAllowlist() error = %v", err)
 	}
 	return &apertureGate{policy: policy}
 }
 
-func TestApertureOAIAllowlistDeniesSensitiveTargets(t *testing.T) {
-	policy, err := ApertureOAIAllowlist()
+func TestApertureThirdPartyAllowlistDeniesSensitiveTargets(t *testing.T) {
+	policy, err := ApertureThirdPartyAllowlist()
 	if err != nil {
-		t.Fatalf("ApertureOAIAllowlist() error = %v", err)
+		t.Fatalf("ApertureThirdPartyAllowlist() error = %v", err)
 	}
 	for _, target := range []string{"CONFIG_DB", "ASIC_DB", "FLEX_COUNTER_DB", "LOGLEVEL_DB", "SHOW", "EVENTS", "OPERATIONAL"} {
 		for _, elem := range []string{"*", "PORT", "COUNTERS"} {
@@ -78,10 +78,10 @@ func TestApertureOAIAllowlistDeniesSensitiveTargets(t *testing.T) {
 	}
 }
 
-// TestApertureOAIAllowlistEntries exercises every allowlist entry with a
+// TestApertureThirdPartyAllowlistEntries exercises every allowlist entry with a
 // representative request. The table must list every entry exactly once, so an
 // entry cannot be added without a test.
-func TestApertureOAIAllowlistEntries(t *testing.T) {
+func TestApertureThirdPartyAllowlistEntries(t *testing.T) {
 	gate := apGate(t)
 	db := func(target string) *gnmipb.Path { return apPath("", target) }
 	native := func(elems ...string) *gnmipb.Path { return apPath("", "", elems...) }
@@ -402,9 +402,9 @@ func TestApertureGateStream(t *testing.T) {
 }
 
 func TestApertureServerOptions(t *testing.T) {
-	policy, err := ApertureOAIAllowlist()
+	policy, err := ApertureThirdPartyAllowlist()
 	if err != nil {
-		t.Fatalf("ApertureOAIAllowlist() error = %v", err)
+		t.Fatalf("ApertureThirdPartyAllowlist() error = %v", err)
 	}
 	noop := func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		return handler(ctx, req)
@@ -543,7 +543,7 @@ func TestApertureDenialLogging(t *testing.T) {
 	mtlsPeer := peer.NewContext(context.Background(), &peer.Peer{
 		Addr: addr,
 		AuthInfo: credentials.TLSInfo{State: tls.ConnectionState{
-			VerifiedChains: [][]*x509.Certificate{{{Subject: pkix.Name{CommonName: "oai-collector"}}}},
+			VerifiedChains: [][]*x509.Certificate{{{Subject: pkix.Name{CommonName: "telemetry-collector"}}}},
 		}},
 	})
 	unverifiedPeer := peer.NewContext(context.Background(), &peer.Peer{
@@ -600,7 +600,7 @@ func TestApertureDenialLogging(t *testing.T) {
 		{"gnoi stream", stream(tcpPeer, "/gnoi.file.File/Get"),
 			`aperture: denied "/gnoi.file.File/Get" ` + from + `"method is not supported"`, ""},
 		{"verified client certificate", get(mtlsPeer, configPort[0], configPort[1]),
-			`from 192.0.2.10:4242 cn="oai-collector": "CONFIG_DB /PORT is not allowlisted"`, ""},
+			`from 192.0.2.10:4242 cn="telemetry-collector": "CONFIG_DB /PORT is not allowlisted"`, ""},
 		{"unverified client certificate", get(unverifiedPeer, configPort[0], configPort[1]),
 			`aperture: denied "/gnmi.gNMI/Get" ` + from, "spoofed"},
 		{"no peer", get(context.Background(), configPort[0], configPort[1]),
@@ -641,9 +641,9 @@ func TestApertureDenialLogging(t *testing.T) {
 
 func createApertureServer(t *testing.T, port int64) *Server {
 	t.Helper()
-	policy, err := ApertureOAIAllowlist()
+	policy, err := ApertureThirdPartyAllowlist()
 	if err != nil {
-		t.Fatalf("ApertureOAIAllowlist() error = %v", err)
+		t.Fatalf("ApertureThirdPartyAllowlist() error = %v", err)
 	}
 	certificate, err := testcert.NewCert()
 	if err != nil {

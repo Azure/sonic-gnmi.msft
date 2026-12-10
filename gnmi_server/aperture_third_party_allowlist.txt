@@ -1,4 +1,4 @@
-# Aperture V1 compiled-in allowlist for OAI (OpenAI).
+# Aperture V1 compiled-in allowlist for third-party telemetry collectors.
 #
 # Format: one "TARGET /path" entry per line; see pkg/pathallowlist. Every
 # request path must lie within one of these subtrees or the whole request is
@@ -12,8 +12,8 @@
 # FLEX_COUNTER_DB, LOGLEVEL_DB, all other APPL_DB tables, the SHOW, EVENTS
 # and OPERATIONAL targets, and all OpenConfig config containers.
 #
-# Source: APERTURE SONiC Hardened gNMI Container Design v0.8, section 6
-# ("The OAI V1 allowlist") and the OAI SONiC network telemetry requirements
+# Source: APERTURE SONiC Hardened gNMI Container Design v0.8, section 6 (the
+# V1 allowlist) and the third-party network telemetry requirements
 # (Appendix: OpenConfig paths for Ethernet switches).
 
 # COUNTERS_DB: interface and queue counters, ECN marks, periodic buffer

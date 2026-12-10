@@ -189,9 +189,9 @@ else
 	$(GO) install -mod=vendor github.com/openconfig/gnmi/cmd/gnmi_cli
 endif
 
-# Read-only Aperture relay: gNMI Get/Subscribe only, compiled-in OAI path
-# allowlist. Opt-in (not part of `all` or `install`); depends on sonic-gnmi for
-# the vendor patches it applies.
+# Read-only Aperture relay: gNMI Get/Subscribe only, compiled-in third-party
+# path allowlist. Opt-in (not part of `all` or `install`); depends on sonic-gnmi
+# for the vendor patches it applies.
 aperture-gnmi: sonic-gnmi
 	$(GO) build -o ${GOBIN}/aperture-gnmi -mod=vendor -tags aperture github.com/sonic-net/sonic-gnmi/telemetry
 

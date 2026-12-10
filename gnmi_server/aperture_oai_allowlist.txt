@@ -2,16 +2,19 @@
 #
 # Format: one "TARGET /path" entry per line; see pkg/pathallowlist. Every
 # request path must lie within one of these subtrees or the whole request is
-# rejected. Targets are the gNMI prefix target (e.g. COUNTERS_DB) or, for
-# origin "sonic-db" requests, the first path element. The namespace/instance
-# element (e.g. "localhost", "asic0") is not part of the match.
+# rejected. Targets are the gNMI prefix target (e.g. COUNTERS_DB), the first
+# path element for origin "sonic-db" requests, or the reserved target
+# "openconfig" for origin "openconfig" requests. The namespace/instance
+# element (e.g. "localhost", "asic0") and OpenConfig list keys (e.g.
+# [name=Ethernet0]) are not part of the match.
 #
 # Anything not listed is denied, including CONFIG_DB, ASIC_DB,
-# FLEX_COUNTER_DB, LOGLEVEL_DB, all other APPL_DB tables, and the SHOW,
-# EVENTS and OPERATIONAL targets.
+# FLEX_COUNTER_DB, LOGLEVEL_DB, all other APPL_DB tables, the SHOW, EVENTS
+# and OPERATIONAL targets, and all OpenConfig config containers.
 #
 # Source: APERTURE SONiC Hardened gNMI Container Design v0.8, section 6
-# ("The OAI V1 allowlist") and the OAI SONiC network telemetry requirements.
+# ("The OAI V1 allowlist") and the OAI SONiC network telemetry requirements
+# (Appendix: OpenConfig paths for Ethernet switches).
 
 # COUNTERS_DB: interface and queue counters, ECN marks, periodic buffer
 # watermarks. COUNTERS/Ethernet* is the name-keyed virtual path (port
@@ -44,3 +47,16 @@ OTHERS /platform/cpu
 OTHERS /proc/meminfo
 OTHERS /proc/uptime
 OTHERS /osversion/build
+
+# OpenConfig (origin "openconfig", served by translib; read-only state
+# containers only). Leaves translib does not implement (e.g. interface
+# carrier-transitions/last-change, transceiver DOM, fans, PSUs) return
+# not-found; the native entries above cover that data.
+openconfig /interfaces/interface/state
+openconfig /interfaces/interface/ethernet/state
+openconfig /components/component/state
+openconfig /components/component/transceiver/state
+openconfig /components/component/transceiver/physical-channels/channel/state
+openconfig /components/component/fan/state
+openconfig /components/component/power-supply/state
+openconfig /lldp/interfaces/interface/neighbors

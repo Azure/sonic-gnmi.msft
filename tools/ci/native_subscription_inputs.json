@@ -1,0 +1,12 @@
+{
+  "owners": {
+    "sonic-swss-common": {
+      "revision": "3caa533cb5c66366cf63949204dcdb0b1edfcf96",
+      "sha256": "92b8330c0d334c4d0c027ac95301ae818722822f10b28244286a86fb4e79fefa"
+    },
+    "sonic-mgmt-common": {
+      "revision": "ae71b6861b675ce7b524315a419b4e83d3caa0dc",
+      "sha256": "2092359fe4665aaa07306831ad386d7bdd18ef3a887fbe43d03d7dfd1e33fdcb"
+    }
+  }
+}

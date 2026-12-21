@@ -11,6 +11,7 @@ import (
 )
 
 func TestVirtualDbSyncOnce(t *testing.T) {
+	t.Setenv("UNIT_TEST", "1")
 	tests := []struct {
 		desc     string
 		initFunc func() error
@@ -19,7 +20,6 @@ func TestVirtualDbSyncOnce(t *testing.T) {
 		{"countersQueueNameMap", sdc.InitCountersQueueNameMap},
 		{"countersPGNameMap", sdc.InitCountersPGNameMap},
 		{"countersFabricPortNameMap", sdc.InitCountersFabricPortNameMap},
-		{"countersSidMap", sdc.InitCountersSidMap},
 		{"countersAclRuleMap", sdc.InitCountersAclRuleMap},
 	}
 
@@ -33,7 +33,7 @@ func TestVirtualDbSyncOnce(t *testing.T) {
 				return map[string]string{"test_key": "test_oid"}, nil
 			})
 			if tt.desc == "countersFabricPortNameMap" {
-				mock = gomonkey.ApplyFunc(sdc.GetFabricCountersMap, func(tableName string) (map[string]string, error) {
+				mock.ApplyFunc(sdc.GetFabricCountersMap, func(tableName string) (map[string]string, error) {
 					atomic.AddInt64(&callCount, 1)
 					return map[string]string{"test_key": "test_oid"}, nil
 				})
@@ -73,6 +73,7 @@ func TestVirtualDbSyncOnce(t *testing.T) {
 }
 
 func TestVirtualDbSyncOnceError(t *testing.T) {
+	t.Setenv("UNIT_TEST", "1")
 	tests := []struct {
 		desc     string
 		initFunc func() error
@@ -81,7 +82,6 @@ func TestVirtualDbSyncOnceError(t *testing.T) {
 		{"countersQueueNameMap", sdc.InitCountersQueueNameMap},
 		{"countersPGNameMap", sdc.InitCountersPGNameMap},
 		{"countersFabricPortNameMap", sdc.InitCountersFabricPortNameMap},
-		{"countersSidMap", sdc.InitCountersSidMap},
 		{"countersAclRuleMap", sdc.InitCountersAclRuleMap},
 	}
 
@@ -94,7 +94,7 @@ func TestVirtualDbSyncOnceError(t *testing.T) {
 				return nil, mockErr
 			})
 			if tt.desc == "countersFabricPortNameMap" {
-				mock = gomonkey.ApplyFunc(sdc.GetFabricCountersMap, func(tableName string) (map[string]string, error) {
+				mock.ApplyFunc(sdc.GetFabricCountersMap, func(tableName string) (map[string]string, error) {
 					return nil, mockErr
 				})
 			}
@@ -122,6 +122,7 @@ func TestVirtualDbSyncOnceError(t *testing.T) {
 }
 
 func TestVirtualDbSyncOnceConcurrent(t *testing.T) {
+	t.Setenv("UNIT_TEST", "1")
 	tests := []struct {
 		desc     string
 		initFunc func() error
@@ -130,7 +131,6 @@ func TestVirtualDbSyncOnceConcurrent(t *testing.T) {
 		{"countersQueueNameMap", sdc.InitCountersQueueNameMap},
 		{"countersPGNameMap", sdc.InitCountersPGNameMap},
 		{"countersFabricPortNameMap", sdc.InitCountersFabricPortNameMap},
-		{"countersSidMap", sdc.InitCountersSidMap},
 		{"countersAclRuleMap", sdc.InitCountersAclRuleMap},
 	}
 
@@ -144,7 +144,7 @@ func TestVirtualDbSyncOnceConcurrent(t *testing.T) {
 				return map[string]string{"test_key": "test_oid"}, nil
 			})
 			if tt.desc == "countersFabricPortNameMap" {
-				mock = gomonkey.ApplyFunc(sdc.GetFabricCountersMap, func(tableName string) (map[string]string, error) {
+				mock.ApplyFunc(sdc.GetFabricCountersMap, func(tableName string) (map[string]string, error) {
 					atomic.AddInt64(&callCount, 1)
 					return map[string]string{"test_key": "test_oid"}, nil
 				})

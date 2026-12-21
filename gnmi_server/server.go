@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,7 +22,9 @@ import (
 	"github.com/Azure/sonic-mgmt-common/translib"
 	gnsi_pathz_pb "github.com/openconfig/gnsi/pathz"
 	"github.com/sonic-net/sonic-gnmi/common_utils"
+	"github.com/sonic-net/sonic-gnmi/internal/authentication"
 	"github.com/sonic-net/sonic-gnmi/pkg/bypass"
+	"github.com/sonic-net/sonic-gnmi/pkg/ipdenylist"
 	"github.com/sonic-net/sonic-gnmi/pkg/pathblacklist"
 	operationalhandler "github.com/sonic-net/sonic-gnmi/pkg/server/operational-handler"
 	spb "github.com/sonic-net/sonic-gnmi/proto"
@@ -166,14 +169,6 @@ func (s *Server) handleOperationalGet(ctx context.Context, req *gnmipb.GetReques
 	return &gnmipb.GetResponse{Notification: notifications}, nil
 }
 
-// FileServer is the server API for File service.
-// All implementations must embed UnimplementedFileServer
-// for forward compatibility
-type FileServer struct {
-	*Server
-	gnoi_file_pb.UnimplementedFileServer
-}
-
 // OSBackend defines the interface for the OS installation backend service.
 type OSBackend interface {
 	InstallOS(req string) (string, error)
@@ -184,8 +179,9 @@ type OSBackend interface {
 // for forward compatibility
 type OSServer struct {
 	*Server
-	backend OSBackend // Dependency interface
-	ImgDir  string
+	backend   OSBackend // Dependency interface
+	openImage func(string) (io.WriteCloser, error)
+	ImgDir    string
 	gnoi_os_pb.UnimplementedOSServer
 }
 
@@ -269,6 +265,10 @@ type Config struct {
 	// PathsBlacklist rejects Get/Set/Subscribe requests referencing
 	// blacklisted paths. Nil disables enforcement.
 	PathsBlacklist *pathblacklist.Policy
+	// WriteDenylist rejects gNMI Set and gNOI/gNSI RPCs that require write
+	// access from matching source IP ranges. Nil disables enforcement. Unix
+	// socket requests are unaffected.
+	WriteDenylist *ipdenylist.Policy
 }
 
 // DBusOSBackend is a concrete implementation of OSBackend
@@ -558,6 +558,39 @@ func ValidateNoTLSConfig(bindAddress, gnmiVrf string) error {
 	return nil
 }
 
+// NewGNMIHandler returns the original gNMI service implementation for direct
+// registration with a caller-owned gRPC server. It initializes Get, Set and
+// Subscribe state without creating listeners, other services or DB journals.
+// Transport settings in config are ignored. The caller owns transport security,
+// serving and shutdown; Stop and ForceStop do not stop the caller's gRPC server.
+// Pathz and Authz policies require NewServer's service/interceptor assembly and
+// are rejected here rather than silently bypassed.
+func NewGNMIHandler(config *Config) (*Server, error) {
+	if config == nil {
+		return nil, errors.New("config not provided")
+	}
+	if config.PathzPolicy || config.AuthzPolicy {
+		return nil, errors.New("standalone gNMI handler does not support PathzPolicy or AuthzPolicy; use NewServer")
+	}
+	if err := common_utils.ValidateSharedMemoryKey(); err != nil {
+		return nil, fmt.Errorf("invalid shared-memory configuration: %w", err)
+	}
+	return newGNMIHandler(config), nil
+}
+
+// newGNMIHandler initializes the state shared by standalone and hosted handlers.
+// NewServer supplies policy dependencies before exposing the hosted handler.
+func newGNMIHandler(config *Config) *Server {
+	common_utils.InitCounters()
+	return &Server{
+		config:            config,
+		clients:           map[ClientKey]*Client{},
+		SaveStartupConfig: saveOnSetDisabled,
+		ReqFromMaster:     ReqFromMasterDisabledMA,
+		masterEID:         uint128{High: 0, Low: 0},
+	}
+}
+
 // tlsOpts contains TLS credentials and is used only for the TCP listener.
 // commonOpts contains interceptors, keepalive params, etc. and is used for both listeners.
 //
@@ -568,7 +601,6 @@ func NewServer(config *Config, tlsOpts []grpc.ServerOption, commonOpts []grpc.Se
 	if config == nil {
 		return nil, errors.New("config not provided")
 	}
-	var providers []certprovider.Provider
 	if err := common_utils.ValidateSharedMemoryKey(); err != nil {
 		return nil, fmt.Errorf("invalid shared-memory configuration: %w", err)
 	}
@@ -578,39 +610,29 @@ func NewServer(config *Config, tlsOpts []grpc.ServerOption, commonOpts []grpc.Se
 			return nil, err
 		}
 	}
-	common_utils.InitCounters()
+	srv := newGNMIHandler(config)
 
 	// Set authorization policy.
 	var authzWatcher *authz.FileWatcherInterceptor
 	if config.AuthzPolicy {
-		authzWatcher, err := authz.NewFileWatcher(config.AuthzPolicyFile, authzRefreshingInterval)
+		watcher, err := authz.NewFileWatcher(config.AuthzPolicyFile, authzRefreshingInterval)
 		if err != nil {
 			return nil, err
 		} else {
-			commonOpts = append(commonOpts, grpc.ChainStreamInterceptor(
-				authzWatcher.StreamInterceptor))
-			commonOpts = append(commonOpts, grpc.ChainUnaryInterceptor(
-				authzWatcher.UnaryInterceptor))
+			authzWatcher = watcher
+			// Policy must run before interceptors that can short-circuit handlers,
+			// including DPU forwarding.
+			commonOpts = append([]grpc.ServerOption{
+				grpc.ChainStreamInterceptor(watcher.StreamInterceptor),
+				grpc.ChainUnaryInterceptor(watcher.UnaryInterceptor),
+			}, commonOpts...)
 		}
 	}
 
-	s := grpc.NewServer(commonOpts...)
-	reflection.Register(s)
-
-	srv := &Server{
-		config:            config,
-		clients:           map[ClientKey]*Client{},
-		certProviders:     providers,
-		SaveStartupConfig: saveOnSetDisabled,
-		// ReqFromMaster point to a function that is called to verify if
-		// the request comes from a master controller.
-		ReqFromMaster: ReqFromMasterDisabledMA,
-		masterEID:     uint128{High: 0, Low: 0},
-		authzWatcher:  authzWatcher,
-	}
+	srv.authzWatcher = authzWatcher
 
 	// Create service servers (shared between TCP and UDS)
-	fileSrv := &FileServer{Server: srv}
+	fileSrv := newFileServer(config)
 	osBackend := &DBusOSBackend{}
 	osSrv := &OSServer{
 		Server:  srv,
@@ -780,7 +802,7 @@ func (srv *Server) ForceStop() {
 		srv.udsServer.Stop()
 	}
 	// Cleanup UDS socket file
-	if srv.config != nil && srv.config.UnixSocket != "" {
+	if srv.udsListener != nil && srv.config != nil && srv.config.UnixSocket != "" {
 		os.Remove(srv.config.UnixSocket)
 	}
 }
@@ -794,7 +816,7 @@ func (srv *Server) Stop() {
 		srv.udsServer.GracefulStop()
 	}
 	// Cleanup UDS socket file
-	if srv.config != nil && srv.config.UnixSocket != "" {
+	if srv.udsListener != nil && srv.config != nil && srv.config.UnixSocket != "" {
 		os.Remove(srv.config.UnixSocket)
 	}
 }
@@ -840,61 +862,22 @@ func (srv *Server) Auth(ctx context.Context) (context.Context, error) {
 //   - no role for this target and writeAccess==false -> allow (backwards
 //     compatible with pre-role deployments that only granted authentication)
 func checkRoleAccess(auth *common_utils.AuthInfo, target string, writeAccess bool) error {
-	return checkRoleAccessWithRequirement(auth, target, writeAccess, false)
+	return authentication.CheckRoleAccess(auth, target, writeAccess, false)
 }
 
 func checkRequiredRoleAccess(auth *common_utils.AuthInfo, target string, writeAccess bool) error {
-	return checkRoleAccessWithRequirement(auth, target, writeAccess, true)
-}
-
-func checkRoleAccessWithRequirement(auth *common_utils.AuthInfo, target string, writeAccess, requireRole bool) error {
-	access := resolveTargetRoleAccess(auth, target)
-	if access.noAccessRole != "" {
-		return fmt.Errorf("%s does not have access, target %s, role %s", auth.User, target, access.noAccessRole)
-	}
-	if writeAccess && !access.readWrite {
-		if access.readOnlyRole != "" {
-			return fmt.Errorf("%s does not have access, target %s, role %s", auth.User, target, access.readOnlyRole)
-		}
-		return fmt.Errorf("%s does not have write access, target %s", auth.User, target)
-	}
-	if requireRole && access.readOnlyRole == "" && !access.readWrite {
-		return fmt.Errorf("%s does not have read access, target %s", auth.User, target)
-	}
-	return nil
-}
-
-type targetRoleAccess struct {
-	noAccessRole string
-	readOnlyRole string
-	readWrite    bool
-}
-
-func resolveTargetRoleAccess(auth *common_utils.AuthInfo, target string) targetRoleAccess {
-	var access targetRoleAccess
-	if auth == nil {
-		return access
-	}
-
-	prefix := strings.ToLower(target) + "_"
-	for _, role := range auth.Roles {
-		role = strings.TrimSpace(role)
-		switch role {
-		case prefix + NoAccessMode:
-			access.noAccessRole = role
-		case prefix + ReadOnlyMode:
-			access.readOnlyRole = role
-		case prefix + WriteAccessMode:
-			access.readWrite = true
-		}
-	}
-	return access
+	return authentication.CheckRoleAccess(auth, target, writeAccess, true)
 }
 
 func authenticate(config *Config, ctx context.Context, target string, writeAccess bool) (context.Context, error) {
-	var err error
-	success := false
 	rc, ctx := common_utils.GetContext(ctx)
+
+	// Apply the source denylist before the UDS and no-auth shortcuts.
+	if writeAccess {
+		if err := denyWriteFromSource(config, ctx); err != nil {
+			return ctx, err
+		}
+	}
 
 	// Skip authentication for UDS (Unix Domain Socket) connections.
 	// UDS security is enforced at the file-system level via socket permissions.
@@ -909,50 +892,41 @@ func authenticate(config *Config, ctx context.Context, target string, writeAcces
 		return ctx, nil
 	}
 
-	rc.Auth.AuthEnabled = true
-	clearAuthIdentity := func() {
-		rc.Auth.User = ""
-		rc.Auth.Roles = nil
-	}
+	var methods []authentication.Method
 	if config.UserAuth.Enabled("password") {
-		clearAuthIdentity()
-		ctx, err = BasicAuthenAndAuthor(ctx)
-		if err == nil {
-			success = true
-		}
+		methods = append(methods, BasicAuthenAndAuthor)
 	}
-	if !success && config.UserAuth.Enabled("jwt") {
-		clearAuthIdentity()
-		_, ctx, err = JwtAuthenAndAuthor(ctx)
-		if err == nil {
-			success = true
-		}
+	if config.UserAuth.Enabled("jwt") {
+		methods = append(methods, func(ctx context.Context) (context.Context, error) {
+			_, ctx, err := JwtAuthenAndAuthor(ctx)
+			return ctx, err
+		})
 	}
-	if !success && config.UserAuth.Enabled("cert") {
-		clearAuthIdentity()
-		ctx, err = ClientCertAuthenAndAuthor(ctx, config.ConfigTableName, config.EnableCrl)
-		if err == nil {
-			success = true
-		}
+	if config.UserAuth.Enabled("cert") {
+		methods = append(methods, func(ctx context.Context) (context.Context, error) {
+			return ClientCertAuthenAndAuthor(ctx, config.ConfigTableName, config.EnableCrl)
+		})
 	}
-
-	//Allow for future authentication mechanisms here...
-
-	if !success {
-		return ctx, status.Error(codes.Unauthenticated, "Unauthenticated")
-	}
-
-	// Role-based authorization: applied uniformly to whichever mechanism
-	// succeeded. Historically this check was nested inside the cert branch,
-	// which allowed password- and JWT-authenticated callers to bypass the
-	// readonly/readwrite gate for gNOI RPCs.
-	if err := checkRoleAccess(&rc.Auth, target, writeAccess); err != nil {
-		return ctx, status.Error(codes.PermissionDenied, err.Error())
+	ctx, err := authentication.Authenticate(ctx, &rc.Auth, target, writeAccess, methods...)
+	if err != nil {
+		return ctx, err
 	}
 
 	log.V(5).Infof("authenticate user %v, roles %v", rc.Auth.User, rc.Auth.Roles)
 
 	return ctx, nil
+}
+
+// denyWriteFromSource rejects write RPCs from peers matched by WriteDenylist.
+func denyWriteFromSource(config *Config, ctx context.Context) error {
+	var source net.Addr
+	if remote, ok := peer.FromContext(ctx); ok && remote != nil {
+		source = remote.Addr
+	}
+	if config.WriteDenylist.Denies(source) {
+		return status.Error(codes.PermissionDenied, "writes are not permitted from this source")
+	}
+	return nil
 }
 
 func isUnixPeer(ctx context.Context) bool {
@@ -962,6 +936,28 @@ func isUnixPeer(ctx context.Context) bool {
 	}
 	_, ok = pr.Addr.(*net.UnixAddr)
 	return ok
+}
+
+// NewDPUForwardAuthorizer applies the local gNOI permissions before proxying.
+// TCP forwarding requires application authentication even in no-auth mode.
+func NewDPUForwardAuthorizer(config *Config) func(context.Context, bool) (context.Context, error) {
+	return func(ctx context.Context, writeAccess bool) (context.Context, error) {
+		if config == nil {
+			return ctx, status.Error(codes.Unauthenticated, "DPU forwarding requires authentication configuration")
+		}
+		ctx, err := authenticate(config, ctx, "gnoi", writeAccess)
+		if err != nil || isUnixPeer(ctx) {
+			return ctx, err
+		}
+		rc, ctx := common_utils.GetContext(ctx)
+		if !rc.Auth.AuthEnabled {
+			return ctx, status.Error(codes.Unauthenticated, "DPU forwarding requires application authentication over TCP")
+		}
+		if err := checkRequiredRoleAccess(&rc.Auth, "gnoi", writeAccess); err != nil {
+			return ctx, status.Error(codes.PermissionDenied, err.Error())
+		}
+		return ctx, nil
+	}
 }
 
 func containsBGPRunningConfigPath(prefix *gnmipb.Path, paths []*gnmipb.Path) bool {
@@ -1243,6 +1239,12 @@ func SaveOnSetEnabled() error {
 func saveOnSetDisabled() error { return nil }
 
 func (s *Server) Set(ctx context.Context, req *gnmipb.SetRequest) (*gnmipb.SetResponse, error) {
+	// Enforce before arbitration and the bypass write path, even without auth.
+	if err := denyWriteFromSource(s.config, ctx); err != nil {
+		common_utils.IncCounter(common_utils.GNMI_SET)
+		common_utils.IncCounter(common_utils.GNMI_SET_FAIL)
+		return nil, err
+	}
 	e := s.ReqFromMaster(req, &s.masterEID)
 	if e != nil {
 		return nil, e
@@ -1569,6 +1571,8 @@ func cleanupProviders(ps []certprovider.Provider) {
 
 // Cleanup stops the gNMI/gNOI server and does required cleanup.
 func (srv *Server) Cleanup() {
-	srv.s.Stop()
+	if srv.s != nil {
+		srv.s.Stop()
+	}
 	cleanupProviders(srv.certProviders)
 }

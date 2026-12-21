@@ -1,0 +1,17 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
+load("//tools/bazel:source_files.bzl", "source_files")
+
+go_library(
+    name = "diskspace",
+    srcs = ["diskspace.go"],
+    importpath = "github.com/sonic-net/sonic-gnmi/internal/diskspace",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "diskspace_test",
+    srcs = ["diskspace_test.go"],
+    embed = [":diskspace"],
+)
+
+source_files()

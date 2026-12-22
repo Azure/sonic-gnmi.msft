@@ -34,8 +34,8 @@ func TestShowBufferPoolWatermarks(t *testing.T) {
 
 	// Test data files (USER + PERSISTENT watermarks)
 	poolsMapFile := "../testdata/COUNTERS_BUFFER_POOL_NAME_MAP.txt"
-	userWatermarksFile := "../testdata/USER_WATERMARKS:BUFFER_POOL.txt"
-	persistentWatermarksFile := "../testdata/PERSISTENT_WATERMARKS:BUFFER_POOL.txt"
+	userWatermarksFile := "../testdata/USER_WATERMARKS_BUFFER_POOL.txt"
+	persistentWatermarksFile := "../testdata/PERSISTENT_WATERMARKS_BUFFER_POOL.txt"
 
 	// populate COUNTERS_DB
 	t.Logf("Loading datasets into COUNTERS_DB: %s, %s, %s", poolsMapFile, userWatermarksFile, persistentWatermarksFile)
@@ -125,7 +125,7 @@ func TestShowBufferPoolWatermarks_EmptyHash(t *testing.T) {
 
 	// Load valid name map and a USER_WATERMARKS file with one empty hash
 	poolsMapFile := "../testdata/COUNTERS_BUFFER_POOL_NAME_MAP.txt"
-	userWatermarksEmptyFile := "../testdata/USER_WATERMARKS_EMPTY:BUFFER_POOL.txt"
+	userWatermarksEmptyFile := "../testdata/USER_WATERMARKS_EMPTY_BUFFER_POOL.txt"
 	t.Logf("Loading datasets into COUNTERS_DB: %s, %s", poolsMapFile, userWatermarksEmptyFile)
 	AddDataSet(t, CountersDbNum, poolsMapFile)
 	AddDataSet(t, CountersDbNum, userWatermarksEmptyFile)
@@ -163,7 +163,7 @@ func TestShowBufferPoolWatermarks_MissingField(t *testing.T) {
 
 	// Test data files: valid pool map + USER watermark where one pool misses the expected field
 	poolsMapFile := "../testdata/COUNTERS_BUFFER_POOL_NAME_MAP.txt"
-	userWatermarksMissingFieldFile := "../testdata/USER_WATERMARKS_MISSING_FIELD:BUFFER_POOL.txt"
+	userWatermarksMissingFieldFile := "../testdata/USER_WATERMARKS_MISSING_FIELD_BUFFER_POOL.txt"
 
 	// populate COUNTERS_DB
 	t.Logf("Loading datasets into COUNTERS_DB: %s, %s", poolsMapFile, userWatermarksMissingFieldFile)

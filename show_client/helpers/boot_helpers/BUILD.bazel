@@ -1,0 +1,15 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "boot_helpers",
+    srcs = [
+        "aboot.go",
+        "boot_helper.go",
+        "grub.go",
+        "onie.go",
+        "uboot.go",
+    ],
+    importpath = "github.com/sonic-net/sonic-gnmi/show_client/helpers/boot_helpers",
+    visibility = ["//visibility:public"],
+    deps = ["//show_client/common"],
+)

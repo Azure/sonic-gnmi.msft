@@ -1,0 +1,39 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+load("//tools/bazel:native_test.bzl", "native_go_test")
+
+go_library(
+    name = "ipinterfaces",
+    srcs = [
+        "bgp_neighbors.go",
+        "interface.go",
+        "namespace.go",
+        "netlink.go",
+        "types.go",
+    ],
+    importpath = "github.com/sonic-net/sonic-gnmi/show_client/helpers/ipinterfaces",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//show_client/common",
+        "@com_github_golang_glog//:glog",
+        "@com_github_mdlayher_netlink//:netlink",
+        "@com_github_mdlayher_netlink//nlenc",
+        "@org_golang_x_sys//unix",
+    ],
+)
+
+native_go_test(
+    name = "ipinterfaces_test",
+    srcs = [
+        "bgp_neighbors_test.go",
+        "interface_test.go",
+        "netlink_test.go",
+    ],
+    embed = [":ipinterfaces"],
+    deps = [
+        "//show_client/common",
+        "@com_github_agiledragon_gomonkey_v2//:gomonkey",
+        "@com_github_mdlayher_netlink//:netlink",
+        "@com_github_mdlayher_netlink//nlenc",
+        "@org_golang_x_sys//unix",
+    ],
+)

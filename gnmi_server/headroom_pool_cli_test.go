@@ -34,8 +34,8 @@ func TestShowHeadroomPoolWatermarks(t *testing.T) {
 
 	// Test data files (USER + PERSISTENT watermarks)
 	poolsMapFile := "../testdata/COUNTERS_BUFFER_POOL_NAME_MAP.txt"
-	userWatermarksFile := "../testdata/USER_WATERMARKS:HEADROOM_POOL.txt"
-	persistentWatermarksFile := "../testdata/PERSISTENT_WATERMARKS:HEADROOM_POOL.txt"
+	userWatermarksFile := "../testdata/USER_WATERMARKS_HEADROOM_POOL.txt"
+	persistentWatermarksFile := "../testdata/PERSISTENT_WATERMARKS_HEADROOM_POOL.txt"
 
 	// populate COUNTERS_DB
 	t.Logf("Loading datasets into COUNTERS_DB: %s, %s, %s", poolsMapFile, userWatermarksFile, persistentWatermarksFile)

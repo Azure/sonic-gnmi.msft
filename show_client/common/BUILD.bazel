@@ -1,0 +1,30 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "common",
+    srcs = [
+        "constants.go",
+        "db.go",
+        "exec.go",
+        "fdb_data.go",
+        "feature.go",
+        "file.go",
+        "host.go",
+        "interface.go",
+        "mmu_config.go",
+        "platform_apis.go",
+        "processes_types.go",
+        "redact.go",
+        "util.go",
+    ],
+    importpath = "github.com/sonic-net/sonic-gnmi/show_client/common",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//sonic_data_client",
+        "@com_github_golang_glog//:glog",
+        "@com_github_google_shlex//:shlex",
+        "@com_github_maruel_natural//:natural",
+        "@com_github_openconfig_gnmi//proto/gnmi",
+        "@in_gopkg_yaml_v2//:yaml_v2",
+    ],
+)

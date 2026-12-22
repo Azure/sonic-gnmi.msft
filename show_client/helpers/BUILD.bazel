@@ -1,0 +1,24 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "helpers",
+    srcs = [
+        "bgp_global_state_helper.go",
+        "platform_firmware_helper.go",
+        "platform_helper.go",
+        "platform_ssdhealth_helper.go",
+        "platform_syseeprom_helper.go",
+        "processes_helper.go",
+        "system_health_helper.go",
+    ],
+    importpath = "github.com/sonic-net/sonic-gnmi/show_client/helpers",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//show_client/common",
+        "//show_client/helpers/health_checker",
+        "@com_github_golang_glog//:glog",
+        "@com_github_maruel_natural//:natural",
+        "@com_github_shirou_gopsutil_v3//disk",
+        "@org_golang_x_sys//unix",
+    ],
+)

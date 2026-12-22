@@ -1,0 +1,20 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "health_checker",
+    srcs = [
+        "config.go",
+        "hardware_checker.go",
+        "health_checker.go",
+        "manager.go",
+        "service_checker.go",
+        "user_defined_checker.go",
+    ],
+    importpath = "github.com/sonic-net/sonic-gnmi/show_client/helpers/health_checker",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//show_client/common",
+        "@com_github_golang_glog//:glog",
+        "@com_github_maruel_natural//:natural",
+    ],
+)

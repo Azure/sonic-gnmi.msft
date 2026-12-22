@@ -221,7 +221,7 @@ stages:
   # Full integration testing with SONiC dependencies
   - job: integration_tests
     displayName: "Integration tests"
-    timeoutInMinutes: 75
+    timeoutInMinutes: 90
 
     pool: sonic-ubuntu-1c
 

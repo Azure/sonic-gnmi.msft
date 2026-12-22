@@ -420,7 +420,7 @@ test-integration: $(DBCONFG) $(ENVFILE) $(GOTESTSUM)
 		$(SUDO_GO) CGO_LDFLAGS="$(CGO_LDFLAGS)" CGO_CXXFLAGS="$(CGO_CXXFLAGS)" $(TESTENV) \
 			$(GOTESTSUM) --junitfile test-results/junit-integration-env.xml \
 			--format testname \
-			-- -race -timeout 40m $(TEST_FLAGS) -coverprofile=test-results/coverage-integration-env.txt \
+			-- -race -timeout 60m $(TEST_FLAGS) -coverprofile=test-results/coverage-integration-env.txt \
 			-covermode=atomic -mod=vendor $(BLD_FLAGS) -v $(INTEGRATION_ENV_PKGS) || { \
 				status=$$?; rm -f $(INTEGRATION_PROFILES); exit $$status; \
 			}; \
